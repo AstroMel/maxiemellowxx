@@ -244,9 +244,7 @@
             saved.addEventListener('change', () => { fin.setAttribute('aria-disabled', String(!saved.checked)); $('#f-err', panel).hidden = true; });
             $('[data-copy]', panel).addEventListener('click', async () => SH.toast((await SH.copy(st.recovery)) ? 'Copied. Paste it somewhere private, then clear your clipboard.' : 'Couldn’t copy. Select the code and copy it by hand.'));
             $('[data-save]', panel).addEventListener('click', () => {
-              const url = URL.createObjectURL(new Blob(['Recovery code: ' + st.recovery + '\n'], { type: 'text/plain' }));
-              const a = document.createElement('a'); a.href = url; a.download = 'recovery-code.txt'; document.body.appendChild(a); a.click(); a.remove();
-              setTimeout(() => URL.revokeObjectURL(url), 1000);
+              SH.saveFile(new Blob(['Recovery code: ' + st.recovery + '\n'], { type: 'text/plain' }), 'recovery-code.txt');
             });
             fin.addEventListener('click', async () => {
               if (!saved.checked) { $('#f-err', panel).hidden = false; saved.focus(); return; }

@@ -69,6 +69,10 @@
   SH.logo = logo;
 
   /* ----------------------------------------------------------------- storage */
+  // Some embedded or locked-down browsers throw on any storage access. Fall back to memory.
+  const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, clear: () => m.clear() }; };
+  const pickStore = (name) => { try { const st = window[name]; st.setItem('sh.t', '1'); st.removeItem('sh.t'); return st; } catch (_) { return memStore(); } };
+  const LS = pickStore('localStorage'), SS = pickStore('sessionStorage');
   const PREFS_KEY = 'sh.prefs';
   const SESSION_KEY = 'sh.s';
   const userKey = (a) => 'sh.u.' + a;
@@ -76,8 +80,8 @@
   const read = (store, key) => { try { return JSON.parse(store.getItem(key)); } catch (_) { return null; } };
   const write = (store, key, v) => { try { store.setItem(key, JSON.stringify(v)); } catch (_) { /* storage blocked: fine, state is per tab */ } };
 
-  SH.prefs = Object.assign({}, DEFAULT_PREFS, read(localStorage, PREFS_KEY) || {});
-  SH.setPref = (k, v) => { SH.prefs[k] = v; write(localStorage, PREFS_KEY, SH.prefs); if (k === 'discreet') applyDiscreet(); if (k === 'autoLogout' || k === 'idleMins') armIdle(); };
+  SH.prefs = Object.assign({}, DEFAULT_PREFS, read(LS, PREFS_KEY) || {});
+  SH.setPref = (k, v) => { SH.prefs[k] = v; write(LS, PREFS_KEY, SH.prefs); if (k === 'discreet') applyDiscreet(); if (k === 'autoLogout' || k === 'idleMins') armIdle(); };
 
   const DAY = 864e5;
   function newUser(alias) {
@@ -111,16 +115,16 @@
   }
 
   let userCache = null;
-  SH.alias = () => { const a = read(sessionStorage, SESSION_KEY); return a && a.alias ? a.alias : null; };
+  SH.alias = () => { const a = read(SS, SESSION_KEY); return a && a.alias ? a.alias : null; };
   SH.user = () => {
     const a = SH.alias();
     if (!a) return null;
     if (userCache && userCache.alias === a) return userCache;
-    userCache = read(localStorage, userKey(a)) || newUser(a);
-    write(localStorage, userKey(a), userCache);
+    userCache = read(LS, userKey(a)) || newUser(a);
+    write(LS, userKey(a), userCache);
     return userCache;
   };
-  SH.save = () => { if (userCache) write(localStorage, userKey(userCache.alias), userCache); };
+  SH.save = () => { if (userCache) write(LS, userKey(userCache.alias), userCache); };
   SH.isAdmin = () => { const u = SH.user(); return !!u && u.role === 'admin'; };
 
   SH.validAlias = (a) => /^[a-z0-9][a-z0-9 ._-]{1,23}$/.test(a);
@@ -128,14 +132,14 @@
 
   SH.signIn = (alias, extras) => {
     userCache = null;
-    write(sessionStorage, SESSION_KEY, { alias, at: Date.now() });
+    write(SS, SESSION_KEY, { alias, at: Date.now() });
     const u = SH.user();
     if (extras) { Object.assign(u, extras); SH.save(); }
     armIdle();
   };
-  SH.userExists = (alias) => localStorage.getItem(userKey(alias)) !== null;
-  SH.readUser = (alias) => read(localStorage, userKey(alias));
-  SH.writeUser = (alias, obj) => { write(localStorage, userKey(alias), obj); if (userCache && userCache.alias === alias) userCache = obj; };
+  SH.userExists = (alias) => LS.getItem(userKey(alias)) !== null;
+  SH.readUser = (alias) => read(LS, userKey(alias));
+  SH.writeUser = (alias, obj) => { write(LS, userKey(alias), obj); if (userCache && userCache.alias === alias) userCache = obj; };
   SH.config.prototype = true; // shows the "nothing is sent anywhere" note on sign-in screens
   SH.hash = async (text) => {
     try {
@@ -144,24 +148,20 @@
     } catch (_) { return 'x' + text; }
   };
   SH.signOut = (message) => {
-    sessionStorage.removeItem(SESSION_KEY);
+    SS.removeItem(SESSION_KEY);
     userCache = null;
     clearTimeout(idleTimer);
     SH.flash = message || null;
-    const same = location.hash === '#/' || location.hash === '';
-    SH.go('/');
-    if (same) render();
+    if (SH.here() === '/') render(); else SH.go('/');
   };
   SH.deleteAccount = () => {
     const a = SH.alias();
-    if (a) localStorage.removeItem(userKey(a));
-    sessionStorage.clear();
+    if (a) LS.removeItem(userKey(a));
+    SS.clear();
     userCache = null;
     clearTimeout(idleTimer);
     SH.flash = 'Account deleted. Nothing is kept.';
-    const same = location.hash === '#/' || location.hash === '';
-    SH.go('/');
-    if (same) render();
+    if (SH.here() === '/') render(); else SH.go('/');
   };
 
   /* ------------------------------------------------------------------ shield */
@@ -203,6 +203,16 @@
     const out = [];
     for (let g = 0; g < groups; g++) out.push(chars.slice(g * len, g * len + len).join(''));
     return out.join('-');
+  };
+  // Save a file. Inside a viewer that supplies a "downloads" capability, use it; otherwise a normal download.
+  SH.saveFile = async (data, filename) => {
+    try {
+      const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+      if (dl) { await dl.save({ filename, data }); return; }
+    } catch (e) { if (e && e.code === 'declined') return; }
+    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+    const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
   SH.copy = async (text) => {
     try { await navigator.clipboard.writeText(text); return true; } catch (_) {
@@ -368,7 +378,7 @@
   /* ----------------------------------------------------- quick exit + auto-logout */
   SH.quickExit = () => {
     // Blank first, so nothing flashes while the browser navigates.
-    try { sessionStorage.clear(); } catch (_) { /* ignore */ }
+    try { SS.clear(); } catch (_) { /* ignore */ }
     document.body.replaceChildren();
     document.body.style.background = '#fff';
     location.replace(SH.config.neutralUrl);
@@ -404,12 +414,20 @@
     ['/admin', 'admin', { admin: true }],
   ].map(([p, view, opts]) => ({ re: new RegExp('^' + p.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), path: p, view, ...opts }));
 
+  // The current route is kept in memory, and mirrored into the hash when the browser allows it.
+  // That way navigation still works in a frame that rewrites or ignores #/paths.
+  let current = location.hash.slice(1) || '/';
   const parse = () => {
-    const rawHash = location.hash.slice(1) || '/';
-    const [path, qs] = rawHash.split('?');
+    const [path, qs] = current.split('?');
     return { path: path.replace(/\/+$/, '') || '/', params: new URLSearchParams(qs || '') };
   };
-  SH.go = (path) => { const h = '#' + path; if (location.hash !== h) location.hash = h; };
+  SH.go = (path) => {
+    if (path === current) return;
+    current = path;
+    try { location.hash = '#' + path; } catch (_) { /* hash is a nicety, not required */ }
+    render();
+  };
+  SH.here = () => current;
 
   const NAV = [['home', 'Home', 'home'], ['scan', 'Scan', 'scan'], ['golive', 'Go-Live', 'golive'], ['library', 'Library', 'library']];
   let cleanup = null;
@@ -496,8 +514,13 @@
 
   SH.start = () => {
     applyDiscreet();
-    window.addEventListener('hashchange', render);
-    window.addEventListener('storage', (e) => { if (e.key === PREFS_KEY) { SH.prefs = Object.assign({}, DEFAULT_PREFS, read(localStorage, PREFS_KEY) || {}); applyDiscreet(); } });
+    window.addEventListener('hashchange', () => { const h = location.hash.slice(1) || '/'; if (h !== current && h.startsWith('/')) { current = h; render(); } });
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('a[href^="#/"]');
+      if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+      e.preventDefault(); SH.go(a.getAttribute('href').slice(1));
+    });
+    window.addEventListener('storage', (e) => { if (e.key === PREFS_KEY) { SH.prefs = Object.assign({}, DEFAULT_PREFS, read(LS, PREFS_KEY) || {}); applyDiscreet(); } });
     armIdle();
     render();
   };

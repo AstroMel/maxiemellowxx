@@ -279,9 +279,7 @@
         const dl = $('[data-download]', root);
         if (dl) dl.addEventListener('click', () => {
           if (!r.clean) return SH.toast('This is a sample result, so there’s no file to download.');
-          const url = URL.createObjectURL(r.clean.blob);
-          const a = document.createElement('a'); a.href = url; a.download = r.clean.name; document.body.appendChild(a); a.click(); a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          SH.saveFile(r.clean.blob, r.clean.name);
         });
       },
     };
