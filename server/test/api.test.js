@@ -138,6 +138,8 @@ test('Kick uses PKCE', async () => {
 });
 
 test('Key Value backend: round trip, TTL and one-time take', async (c) => {
+  // Needs a local redis-server (or valkey) binary. Skip, don't fail, on a machine without one.
+  if (require('node:child_process').spawnSync('redis-server', ['--version']).error) return c.skip('redis-server not installed');
   const port = 6391;
   const rs = spawn('redis-server', ['--port', String(port), '--save', '', '--appendonly', 'no'], { stdio: 'ignore' });
   c.after(() => rs.kill());
