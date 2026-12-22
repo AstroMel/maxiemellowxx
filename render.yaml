@@ -1,0 +1,58 @@
+# Render Blueprint for stupidhoe.com: the static site, the small OAuth/checks API, and a short-lived session store.
+# Secrets (client ids and secrets) are NOT in this file. Enter them in the Render dashboard after the first sync.
+services:
+  - type: web
+    name: stupidhoe-api
+    runtime: node
+    plan: starter            # free instances sleep, which breaks the OAuth callback
+    region: oregon
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: node index.js
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: SITE_ORIGIN          # must match the site's exact origin (change when you add stupidhoe.com)
+        value: https://stupidhoe-site.onrender.com
+      - key: API_ORIGIN           # this service's own public origin; the OAuth redirect URLs are built from it
+        value: https://stupidhoe-api.onrender.com
+      - key: SESSION_TTL
+        value: "3600"
+      - key: TOKEN_ENC_KEY
+        generateValue: true
+      - key: KEYVALUE_URL
+        fromService:
+          type: keyvalue
+          name: stupidhoe-sessions
+          property: connectionString
+      - key: TWITCH_CLIENT_ID
+        sync: false
+      - key: TWITCH_CLIENT_SECRET
+        sync: false
+      - key: KICK_CLIENT_ID
+        sync: false
+      - key: KICK_CLIENT_SECRET
+        sync: false
+
+  - type: web
+    name: stupidhoe-site
+    runtime: static
+    buildCommand: rm -rf dist && mkdir dist && cp -r index.html css js fonts robots.txt dist/
+    staticPublishPath: dist
+    autoDeploy: true
+    headers:
+      - { path: /*, name: X-Robots-Tag, value: "noindex, nofollow, noarchive, noimageindex" }
+      - { path: /*, name: Referrer-Policy, value: no-referrer }
+      - { path: /*, name: X-Content-Type-Options, value: nosniff }
+      - { path: /*, name: X-Frame-Options, value: DENY }
+      - { path: /*, name: Permissions-Policy, value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" }
+      - { path: /*, name: Cache-Control, value: no-store }
+
+  - type: keyvalue
+    name: stupidhoe-sessions
+    plan: free               # in-memory only: no persistence, so nothing survives a restart
+    region: oregon
+    maxmemoryPolicy: allkeys_lru
+    ipAllowList: []          # private network only

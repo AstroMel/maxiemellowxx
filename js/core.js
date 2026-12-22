@@ -12,6 +12,8 @@
   /* ------------------------------------------------------------------ config */
   SH.config.neutralUrl = 'https://www.wikipedia.org/'; // where Quick exit lands
   SH.config.neutralTitle = 'Notes';
+  // The Render API that handles Twitch and Kick sign-in. Leave empty for demo mode (no network calls).
+  SH.config.apiOrigin = 'https://stupidhoe-api.onrender.com';
   const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   SH.reduceMotion = reduceMotion;
 
@@ -148,6 +150,7 @@
     } catch (_) { return 'x' + text; }
   };
   SH.signOut = (message) => {
+    if (SH.connectors) SH.connectors.disconnectAll();
     SS.removeItem(SESSION_KEY);
     userCache = null;
     clearTimeout(idleTimer);
@@ -155,6 +158,7 @@
     if (SH.here() === '/') render(); else SH.go('/');
   };
   SH.deleteAccount = () => {
+    if (SH.connectors) SH.connectors.disconnectAll();
     const a = SH.alias();
     if (a) LS.removeItem(userKey(a));
     SS.clear();
@@ -377,7 +381,8 @@
 
   /* ----------------------------------------------------- quick exit + auto-logout */
   SH.quickExit = () => {
-    // Blank first, so nothing flashes while the browser navigates.
+    // End any Twitch/Kick connection first (a keepalive request survives the navigation), then blank the page.
+    try { if (SH.connectors) SH.connectors.disconnectAll(); } catch (_) { /* ignore */ }
     try { SS.clear(); } catch (_) { /* ignore */ }
     document.body.replaceChildren();
     document.body.style.background = '#fff';
@@ -428,6 +433,12 @@
     render();
   };
   SH.here = () => current;
+  SH.refresh = () => render();
+  // Swap the current route without a new history entry or a render (used to strip one-time values from the URL).
+  SH.replaceRoute = (path) => {
+    current = path;
+    try { history.replaceState(null, '', '#' + path); } catch (_) { /* ignore */ }
+  };
 
   const NAV = [['home', 'Home', 'home'], ['scan', 'Scan', 'scan'], ['golive', 'Go-Live', 'golive'], ['library', 'Library', 'library']];
   let cleanup = null;

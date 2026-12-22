@@ -314,6 +314,28 @@
             </details>
           </li>`)}
         </ul>
+        <section class="cx" aria-labelledby="cx-t">
+          <h2 id="cx-t">Check it against your channel</h2>
+          <p class="muted cx-lead">Optional. Connect Twitch or Kick and the site reads your chat filter and stream title for you, so you don’t have to tick them on trust. It is read-only: it can’t chat, post or change anything. The connection ends after an hour, when you disconnect, or when you leave.</p>
+          ${SH.connectors.demo() ? html`<p class="cx-demo" role="note">Demo mode: this preview uses sample channel data and makes no network calls.</p>` : ''}
+          <div class="field cx-words">
+            <label for="cx-pw">Words that must never show up</label>
+            <textarea id="cx-pw" rows="3" autocomplete="off" autocapitalize="none" spellcheck="false" data-words>${(u.privateWords || []).join('\n')}</textarea>
+            <p class="muted">One per line: your real name, street, city, workplace. These stay on this device. They are never sent to the site’s server, Twitch or Kick.</p>
+          </div>
+          <div class="cx-cards">${SH.platforms.map((pl) => html`
+            <div class="cx-card" data-p="${pl.id}">
+              <div class="cx-head"><strong>${pl.name}</strong>${pl.beta ? html`<span class="tag">Beta</span>` : ''}<span class="muted" data-state>Not connected</span></div>
+              <div class="cx-acts">
+                <button type="button" class="btn outline sm" data-connect>Connect ${pl.name}</button>
+                <button type="button" class="btn primary sm" data-run hidden>Check my channel</button>
+                <button type="button" class="btn ghost sm" data-disconnect hidden>Disconnect</button>
+              </div>
+              <div class="cx-out" data-out aria-live="polite"></div>
+            </div>`)}
+          </div>
+          <div class="cx-frame" data-frame hidden></div>
+        </section>
         <div class="ready">
           <button type="button" class="btn ready-btn" data-ready aria-disabled="true" aria-describedby="rd-h">Ready to go live</button>
           <span class="muted" id="rd-h" data-hint>Unlocks when all five are done</span>
@@ -328,6 +350,87 @@
           $('[data-hint]', root).textContent = all ? 'All five checks are done.' : 'Unlocks when all five are done';
         };
         $$('.gl-cb', root).forEach((cb) => cb.addEventListener('change', () => { u.golive[cb.dataset.id] = cb.checked; SH.save(); update(); }));
+
+        /* ---- Twitch / Kick checks. Private words are compared here and never leave the device. */
+        const CU = SH.connectorsUtil, CX = SH.connectors;
+        const words = () => CU.parseWords($('[data-words]', root).value);
+        $('[data-words]', root).addEventListener('change', () => { u.privateWords = words(); SH.save(); });
+        const NOTE = {
+          expired: 'The connection ended (they last an hour). Connect again.',
+          offline: 'Couldn’t reach the site’s server. Check your connection and try again.',
+          platform: 'The platform didn’t answer. Try again in a minute.',
+          denied: 'You didn’t allow access, so nothing was connected.',
+          state: 'That sign-in link had expired. Connect again.',
+          failed: 'Couldn’t finish connecting. Try again.',
+          unavailable: 'This connection isn’t switched on yet.',
+        };
+        const line = (tone, text) => html`<li class="cx-line ${tone}"><span class="cx-mark" aria-hidden="true">${tone === 'ok' ? icon('check') : tone === 'fix' ? '!' : '·'}</span><span>${text}</span></li>`;
+        const frame = $('[data-frame]', root);
+        let frameUrl = null;
+        const closeFrame = () => { if (frameUrl) URL.revokeObjectURL(frameUrl); frameUrl = null; frame.hidden = true; frame.replaceChildren(); };
+
+        const paint = (card, id, connected) => {
+          $('[data-connect]', card).hidden = connected;
+          $('[data-run]', card).hidden = !connected;
+          $('[data-disconnect]', card).hidden = !connected;
+          if (!connected) $('[data-state]', card).textContent = 'Not connected';
+        };
+        const runCheck = async (card, id) => {
+          const out = $('[data-out]', card), state = $('[data-state]', card), btn = $('[data-run]', card);
+          btn.disabled = true; out.textContent = 'Checking…';
+          try {
+            const st = await CX.status(id), w = words(), lines = [];
+            state.textContent = `Connected as ${st.login}${st.demo ? ' (demo)' : ''}`;
+            if (st.blockedTerms === null) lines.push(line('info', 'Chat filter: this platform doesn’t let us read your blocked words, so tick that one yourself.'));
+            else if (!w.length) lines.push(line('info', 'Chat filter: add your private words above and we’ll check them against your blocked words.'));
+            else {
+              const miss = CU.uncovered(w, st.blockedTerms);
+              if (miss.length) lines.push(line('fix', html`Chat filter: not blocked yet: <strong>${miss.join(', ')}</strong>. Add them to your blocked words, then check again.`));
+              else { lines.push(line('ok', `Chat filter: all ${w.length} of your words are blocked.`)); if (!u.golive.chat) { u.golive.chat = true; SH.save(); $('#gl-chat', root).checked = true; update(); } }
+            }
+            const lk = CU.leaks(w, st.channel);
+            if (lk.length) lines.push(line('fix', html`Stream title, tags or category mention <strong>${lk.join(', ')}</strong>. Change them before you go live.`));
+            else lines.push(line('ok', w.length ? 'Stream title, tags and category are clean for your words.' : 'Stream title, tags and category: add your private words above to check them.'));
+            if (st.canPreview) {
+              lines.push(html`<li class="cx-line info"><span class="cx-mark" aria-hidden="true">·</span><span>You’re live. <button type="button" class="link" data-frame-go>Look at my live frame</button> <span class="muted">(the image passes through the site’s server in memory and is not kept)</span></span></li>`);
+            } else lines.push(line('info', st.channel.isLive ? 'Live frame isn’t available on this platform yet.' : 'You’re not live, so there’s no frame to look at yet.'));
+            out.innerHTML = `<ul class="cx-list">${lines.map(String).join('')}</ul>`;
+            const fg = $('[data-frame-go]', out);
+            if (fg) fg.addEventListener('click', () => showFrame(id, fg));
+          } catch (e) {
+            out.textContent = NOTE[e.code] || NOTE.platform;
+            if (e.code === 'expired') paint(card, id, false);
+          } finally { btn.disabled = false; }
+        };
+        const showFrame = async (id, trigger) => {
+          trigger.disabled = true;
+          try {
+            const blob = await CX.preview(id);
+            closeFrame(); frameUrl = URL.createObjectURL(blob);
+            frame.innerHTML = `<figure><img class="cx-img" src="${frameUrl}" alt="Your current live frame"><figcaption class="muted">Look for mirrors, mail, screens and anything with your name or street. The automatic frame check isn’t connected yet, so a scan of this frame can’t come back as PASS.</figcaption></figure><div class="cx-acts"><button type="button" class="btn primary sm" data-scan-frame>Scan this frame</button><button type="button" class="btn ghost sm" data-close-frame>Close</button></div>`;
+            frame.hidden = false;
+            $('[data-close-frame]', frame).addEventListener('click', closeFrame);
+            $('[data-scan-frame]', frame).addEventListener('click', async (e) => {
+              e.currentTarget.disabled = true;
+              const file = new File([blob], 'live-frame.jpg', { type: blob.type || 'image/jpeg' });
+              if (SH.engine.last && SH.engine.last.url) URL.revokeObjectURL(SH.engine.last.url);
+              const r = await SH.engine.scan(file, () => {});
+              SH.engine.last = r;
+              u.scans.unshift({ id: r.id, t: r.t, kind: r.kind, verdict: r.verdict, leaks: r.leaks }); u.scans = u.scans.slice(0, 20); SH.save();
+              closeFrame(); SH.go('/scan/result');
+            });
+            frame.scrollIntoView({ block: 'center', behavior: SH.reduceMotion() ? 'auto' : 'smooth' });
+          } catch (e) { SH.toast(e.code === 'not_live' ? 'You’re not live right now.' : NOTE[e.code] || NOTE.platform); trigger.disabled = false; }
+        };
+        $$('.cx-card', root).forEach((card) => {
+          const id = card.dataset.p;
+          paint(card, id, CX.isConnected(id));
+          $('[data-connect]', card).addEventListener('click', async () => { await CX.connect(id); paint(card, id, true); runCheck(card, id); });
+          $('[data-run]', card).addEventListener('click', () => runCheck(card, id));
+          $('[data-disconnect]', card).addEventListener('click', async () => { await CX.disconnect(id); closeFrame(); $('[data-out]', card).textContent = ''; paint(card, id, false); SH.toast('Disconnected from ' + card.querySelector('strong').textContent + '.'); });
+          if (CX.isConnected(id)) runCheck(card, id);
+        });
+        if (CX.lastError) { const msg = NOTE[CX.lastError] || NOTE.failed; CX.lastError = null; SH.toast(msg); }
         $('[data-ready]', root).addEventListener('click', () => {
           if (count() < 5) return;
           SH.dialog({
@@ -341,6 +444,7 @@
         });
         update();
         if (open && $('#how-' + open, root)) $('#how-' + open, root).scrollIntoView({ block: 'center', behavior: SH.reduceMotion() ? 'auto' : 'smooth' });
+        return closeFrame;
       },
     };
   };

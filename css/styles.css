@@ -551,6 +551,30 @@ dialog.danger { border-top: 6px solid var(--danger); }
   .dlg-actions .btn { flex: 1 1 100%; }
 }
 
+/* ------------------------------------------------ Go-Live: Twitch / Kick checks */
+.cx { margin: 2.25rem 0 1rem; padding: clamp(1.1rem, 4vw, 1.75rem); border: 1.5px solid var(--rule); border-radius: var(--r-lg); background: var(--paper); display: grid; gap: 1rem; }
+.cx-lead { max-width: 62ch; }
+.cx-demo { margin: 0; padding: .55rem .8rem; border-left: 4px solid var(--gloss); background: var(--blush); font-size: .9375rem; }
+.cx-words textarea { width: 100%; min-height: 5.5rem; resize: vertical; padding: .8rem 1rem; border: 1.5px solid var(--rule-2); border-radius: 14px; background: #fff; font-size: 1rem; line-height: 1.5; }
+.cx-words textarea:hover { border-color: var(--ink-3); }
+.cx-words textarea:focus-visible { outline: 3px solid var(--lipstick); outline-offset: 1px; border-color: var(--lipstick); }
+.cx-cards { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+.cx-card { border: 1.5px solid var(--rule-2); border-radius: var(--r-md); padding: 1rem; display: grid; gap: .75rem; align-content: start; min-width: 0; }
+.cx-head { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
+.cx-head .muted { flex-basis: 100%; }
+.cx-head .tag { font-size: .75rem; font-weight: 650; padding: .1rem .5rem; border-radius: 99px; background: var(--blush); color: var(--lipstick-d); }
+.cx-acts { display: flex; flex-wrap: wrap; gap: .5rem; }
+.cx-acts [hidden] { display: none; }
+.cx-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.cx-line { display: grid; grid-template-columns: 1.4rem 1fr; gap: .5rem; align-items: start; font-size: .9375rem; color: var(--ink-2); }
+.cx-mark { width: 1.4rem; height: 1.4rem; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .85rem; background: var(--blush); color: var(--ink-2); }
+.cx-mark .ic { width: .9rem; height: .9rem; }
+.cx-line.ok .cx-mark { background: var(--ok); color: #fff; }
+.cx-line.fix .cx-mark { background: var(--danger); color: #fff; }
+.cx-line .link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--lipstick); text-decoration: underline; cursor: pointer; }
+.cx-frame figure { margin: 0; display: grid; gap: .6rem; }
+.cx-img { width: 100%; max-width: 32rem; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r-md); border: 1.5px solid var(--rule-2); background: var(--blush); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }

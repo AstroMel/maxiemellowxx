@@ -71,3 +71,44 @@ js/views-app.js     home, scan, result, go-live, library, settings
 js/views-more.js    vault, community, admin
 fonts/              Bodoni Moda, Instrument Sans (SIL OFL)
 ```
+
+
+## Twitch and Kick connections (Go-Live Check)
+
+The Go-Live Check can connect a member's Twitch or Kick channel, read-only, and verify things for them instead
+of asking them to tick on trust. A tiny API in `server/` does the sign-in and the checks; the site talks to it only
+after the member clicks Connect.
+
+| What | How |
+|---|---|
+| Chat filter | Reads the channel's blocked words (Twitch). Compared against the member's private words in the browser. Auto-ticks only when every word is covered. Kick has no known endpoint for this, so it stays manual. |
+| Stream title, tags, category | Checked in the browser against the private words. |
+| Live frame | The preview image is relayed through the API in memory and shown only on request. "Scan this frame" runs the normal Shield Scan, so the verdict still can't be PASS until the frame check is connected. |
+
+**Privacy rules the code enforces** (see the header of `server/index.js`): private words never leave the device;
+tokens exist only AES-256-GCM sealed, with a one-hour TTL, in Render Key Value (persistence off);
+Disconnect, sign-out and Quick exit revoke the token; nothing about a member or channel is logged.
+
+**Demo mode:** with `SH.config.apiOrigin` empty (`js/core.js`) the module uses clearly labelled sample data and makes no network calls.
+
+### Deploy on Render
+1. Register the apps (you do this; the client secrets never go in chat or in git):
+   - Twitch: dev.twitch.tv/console, new application. Redirect URL `https://stupidhoe-api.onrender.com/auth/twitch/callback`.
+   - Kick: Kick developer settings (needs 2FA). Redirect URL `https://stupidhoe-api.onrender.com/auth/kick/callback`.
+2. Push this branch and create a Blueprint from `render.yaml` (dashboard: New, Blueprint). It creates the site, the API and the Key Value store.
+3. In the `stupidhoe-api` service's Environment tab, set `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `KICK_CLIENT_ID`, `KICK_CLIENT_SECRET`.
+4. If Render gave the services different URLs (names are suffixed when taken), update `SITE_ORIGIN` / `API_ORIGIN` in `render.yaml`,
+   `SH.config.apiOrigin` in `js/core.js`, and the `connect-src` in the CSP meta of `index.html`. These must all agree.
+5. Adding the stupidhoe.com custom domain later: change `SITE_ORIGIN`, then redeploy.
+
+Run locally: `cd server && npm ci && npm test`. For a manual run set `SITE_ORIGIN`, `API_ORIGIN`, `TOKEN_ENC_KEY` and the client ids;
+with no `KEYVALUE_URL` sessions are held in memory.
+
+### Not verified yet
+- The Twitch and Kick endpoints and scopes were written from memory of their docs; the docs were unreachable when this was built. Check them before launch
+  (`server/platforms/*.js` note each assumption). Kick is marked Beta in the UI for that reason.
+- Nothing has been tried against the live platforms, only against a fake in `server/test/`.
+
+### How it can fail
+- Connections last an hour by design; the UI says "Connect again". A vendor API change shows as "The platform didn't answer".
+- The starter plan has a monthly cost; the free plan sleeps and can drop an OAuth callback.

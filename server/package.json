@@ -1,0 +1,15 @@
+{
+  "name": "stupidhoe-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tiny OAuth + read-only check service for the stupidhoe Go-Live Check (Twitch, Kick).",
+  "engines": { "node": ">=22" },
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "redis": "^5.0.0"
+  }
+}
