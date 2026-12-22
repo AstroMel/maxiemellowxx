@@ -54,5 +54,5 @@ services:
     name: stupidhoe-sessions
     plan: free               # in-memory only: no persistence, so nothing survives a restart
     region: oregon
-    maxmemoryPolicy: allkeys_lru
+    maxmemoryPolicy: allkeys-lru
     ipAllowList: []          # private network only
